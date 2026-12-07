@@ -5,7 +5,9 @@
 #define REG_WHO_AM_I      0x75
 #define REG_PWR_MGMT_1    0x6B
 #define REG_ACCEL_XOUT_H  0x3B
-#define ACCEL_SCALE       16384.0f
+#define REG_ACCEL_CONFIG  0x1C
+#define ACCEL_RANGE_8G    0x10    // bits 4-3 = 10 -> +-8 g
+#define ACCEL_SCALE       4096.0f // raw value for 1 g in the +-8 g range
 #define I2C_TIMEOUT_MS    100
 
 static const char *TAG = "mpu6050";
@@ -39,7 +41,14 @@ esp_err_t mpu6050_init(i2c_master_bus_handle_t bus)
 
     // Wake up the sensor, the original chip starts in sleep mode
     uint8_t wake_cmd[2] = {REG_PWR_MGMT_1, 0x00};
-    return i2c_master_transmit(mpu, wake_cmd, 2, I2C_TIMEOUT_MS);
+    err = i2c_master_transmit(mpu, wake_cmd, 2, I2C_TIMEOUT_MS);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    // Default range is +-2 g, which is too small for road bumps. Use +-8 g.
+    uint8_t range_cmd[2] = {REG_ACCEL_CONFIG, ACCEL_RANGE_8G};
+    return i2c_master_transmit(mpu, range_cmd, 2, I2C_TIMEOUT_MS);
 }
 
 esp_err_t mpu6050_read_accel(mpu6050_accel_t *accel)
