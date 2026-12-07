@@ -2,11 +2,14 @@
 #include "freertos/task.h"
 #include "driver/i2c_master.h"
 #include "esp_log.h"
+#include "esp_timer.h"
+#include <stdio.h>
 #include "mpu6050.h"
 #include "gps.h"
 
 #define I2C_SDA_PIN 21
 #define I2C_SCL_PIN 22
+#define SAMPLE_PERIOD_MS 10   // 100 samples per second
 
 static const char *TAG = "main";
 
@@ -28,18 +31,25 @@ void app_main(void)
 
     mpu6050_accel_t accel;
     gps_data_t gps = {0};
+
+    // CSV header, printed once. Every line after this is one sample.
+    printf("time_ms,ax,ay,az,lat,lon,fix\n");
+
+    TickType_t last_wake = xTaskGetTickCount();
     while (1) {
+        // Update the GPS values when a new line has arrived (about once a second)
+        gps_read(&gps);
+
         if (mpu6050_read_accel(&accel) == ESP_OK) {
-            ESP_LOGI(TAG, "ax=%5.2f g  ay=%5.2f g  az=%5.2f g", accel.x, accel.y, accel.z);
+            long long time_ms = esp_timer_get_time() / 1000;
+            printf("%lld,%.3f,%.3f,%.3f,%.6f,%.6f,%d\n",
+                   time_ms, accel.x, accel.y, accel.z,
+                   gps.latitude, gps.longitude, gps.has_fix);
         } else {
             ESP_LOGW(TAG, "Failed to read acceleration");
         }
 
-        if (gps_read(&gps)) {
-            ESP_LOGI(TAG, "GPS fix=%d  lat=%.6f  lon=%.6f  sats=%d",
-                     gps.has_fix, gps.latitude, gps.longitude, gps.satellites);
-        }
-
-        vTaskDelay(pdMS_TO_TICKS(200));
+        // Wait until the next 10 ms slot, so the timing stays even
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(SAMPLE_PERIOD_MS));
     }
 }
