@@ -3,6 +3,7 @@
 #include "driver/i2c_master.h"
 #include "esp_log.h"
 #include "mpu6050.h"
+#include "gps.h"
 
 #define I2C_SDA_PIN 21
 #define I2C_SCL_PIN 22
@@ -23,14 +24,22 @@ void app_main(void)
     ESP_ERROR_CHECK(i2c_new_master_bus(&bus_config, &bus));
 
     ESP_ERROR_CHECK(mpu6050_init(bus));
+    ESP_ERROR_CHECK(gps_init());
 
     mpu6050_accel_t accel;
+    gps_data_t gps = {0};
     while (1) {
         if (mpu6050_read_accel(&accel) == ESP_OK) {
             ESP_LOGI(TAG, "ax=%5.2f g  ay=%5.2f g  az=%5.2f g", accel.x, accel.y, accel.z);
         } else {
             ESP_LOGW(TAG, "Failed to read acceleration");
         }
+
+        if (gps_read(&gps)) {
+            ESP_LOGI(TAG, "GPS fix=%d  lat=%.6f  lon=%.6f  sats=%d",
+                     gps.has_fix, gps.latitude, gps.longitude, gps.satellites);
+        }
+
         vTaskDelay(pdMS_TO_TICKS(200));
     }
 }
