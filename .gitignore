@@ -3,3 +3,6 @@ build/
 
 # Editor settings
 .vscode/
+
+# Recorded drive data
+data/
